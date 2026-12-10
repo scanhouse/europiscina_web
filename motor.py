@@ -182,6 +182,13 @@ def enlaces_legales(lang):
         for k, e in (("legal", "legal_avis"), ("priv", "legal_priv"), ("cookies", "legal_cook")))
 
 
+TUOFICINA = {
+    "es": 'Nuestra oficina funciona con <a href="https://tuoficina.app/oficios/piscinas/">software de gestión para empresas de piscinas TuOficina.app</a>.',
+    "ca": 'La nostra oficina funciona amb <a href="https://tuoficina.app/oficios/piscinas/">TuOficina.app, programari de gestió per a empreses de piscines</a>.',
+    "en": 'Our office runs on <a href="https://tuoficina.app/oficios/piscinas/">TuOficina.app, management software for pool companies</a>.',
+}
+
+
 def pie(lang):
     t = T[lang]
     cols = ""
@@ -191,7 +198,7 @@ def pie(lang):
         cols += f'<div><h4>{t[cab]}</h4><ul>{li}</ul></div>'
     return f"""<footer>
   <div class="pie-grid">
-    <div><a class="marca-pie" href="{url('home', lang)}" aria-label="Europiscina">{logo('blanc', 'marca-pie')}</a><p>{t['tag']}</p></div>
+    <div><a class="marca-pie" href="{url('home', lang)}" aria-label="Europiscina">{logo('blanc', 'marca-pie')}</a><p>{t['tag']}</p><p class="pie-tuof">{TUOFICINA[lang]}</p></div>
     {cols}
   </div>
   <div class="pie-legal">
