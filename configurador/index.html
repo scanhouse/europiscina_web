@@ -259,12 +259,21 @@ const CFG = {
   excavacionM3: 40,          // terreno normal. Duro o roca se presupuesta aparte
   bigbagPrecio: 45,          // big bag 1.000 kg, descarga con grua hasta 15 m
   densidadGrava: 1.5,        // t/m3 -> big bags necesarios por m3
-  coronacionML: 125,         // zuncho + coronacion prefabricada Luxe, sin IVA
+  // Coronacion (criterio de Gerard, 10/12/2026). Mismo calculo que el bot de WhatsApp (garcam-oficina, wa-webhook/prefab.ts).
+  coronacionManoObraML: 140, // zuncho 30x15 + colocacion de la pieza, por ml de perimetro, sin IVA
+  margenPiezaCoronacion: 0.50, // corona Space Pools: la tarifa es coste, +50 %
+  coronaNetoMLDefecto: 50,   // modelo sin corona en tarifa: coste aproximado de la pieza por ml
+  rosagresL62: 41.49,        // Rosagres L62 (62,6 x 31,7 cm), PVP de tarifa por pieza, sin recargo
+  rosagresL62Largo: 0.626,
+  rosagresE62: 141.12,       // esquina E62, PVP de tarifa
   holguraLateral: 0.5,       // m libres a cada lado del vaso
   camaGrava: 0.20            // m de cama de gravas bajo el vaso
 };
 
 const POOLS = [{"n":"SKY 4","fam":"Sky","l":4.18,"a":2.38,"p":1.4,"pvp":5245},{"n":"STAR 5","fam":"Star","l":5.4,"a":2.7,"p":1.4,"pvp":5985},{"n":"STAR 6","fam":"Star","l":6.0,"a":3.0,"p":1.5,"pvp":6494},{"n":"SPACE 650","fam":"Space","l":6.5,"a":3.25,"p":1.5,"pvp":6657},{"n":"SATURN","fam":"Star","l":7.0,"a":3.0,"p":1.5,"pvp":6715},{"n":"SKY 7","fam":"Sky","l":7.0,"a":3.5,"p":1.5,"pvp":7319},{"n":"SPACE 750","fam":"Space","l":7.5,"a":3.6,"p":1.5,"pvp":8132},{"n":"STAR 8","fam":"Star","l":8.0,"a":4.0,"p":1.5,"pvp":9340},{"n":"SPACE 850","fam":"Space","l":8.5,"a":3.9,"p":1.5,"pvp":9487},{"n":"SKY 9","fam":"Sky","l":9.0,"a":4.0,"p":1.5,"pvp":10311},{"n":"SPACE 950","fam":"Space","l":9.5,"a":3.9,"p":1.5,"pvp":10873},{"n":"PLAGE 650","fam":"Plage","l":6.5,"a":3.0,"p":1.5,"pvp":7190},{"n":"PLAGE 750","fam":"Plage","l":7.5,"a":3.6,"p":1.5,"pvp":8500},{"n":"PLAGE 850","fam":"Plage","l":8.5,"a":3.9,"p":1.5,"pvp":10059},{"n":"PLAGE 950","fam":"Plage","l":9.5,"a":3.9,"p":1.5,"pvp":11193}];
+
+// Corona prefabricada Space Pools: neto de tarifa 2026 por modelo (la mas cara de Deluxe y Granito). Es coste.
+const CORONA_NETO = {"SQUARE":665,"SKY 4":665,"SKY 7":971,"SKY 9":1143,"STAR 4":665,"STAR 5":850,"STAR 6":883,"STAR 7":971,"STAR 8":1067,"STAR 9":1143,"SPACE 650":899,"SPACE 750":992,"SPACE 850":1087,"SPACE 950":1162,"SWIM 6":952,"SWIM 8":985,"SWIM 10":1087,"SWIM 12":1250,"PLAGE 650":879,"PLAGE 750":992,"PLAGE 850":1087,"PLAGE 950":1162,"SPACE 850 VOLET":1087,"SPACE 950 VOLET":1162,"PLAGE 850 VOLET":1087,"PLAGE 950 VOLET":1162,"STAR 4 VOLET":710,"STAR 6 VOLET":917,"STAR 7 VOLET":1030,"STAR 8 VOLET":1143,"STAR 9 VOLET":1218,"SKY 7 VOLET":1030,"SKY 9 VOLET":1218,"ANTARES":721,"HYDRA 460":788,"LIBRA 480":925,"LIBRA 620":1037,"VEGA 850":938,"VEGA P 850":939,"VEGA P 950":998,"DENEB 7":896,"DENEB 9":998,"DENEB P 6":802,"DENEB P 7":896,"PHOENIX":931,"SATURN":883,"NEPTUNE":824,"OMEGA":931,"SCORPIO":938,"SAGITTARIUS":938,"ORION":1210,"MARS":1087,"MARS P":1264,"HYDRUS 6":1481,"HYDRUS 7":1454,"HYDRUS 8":1604,"ANDROMEDA 600":985,"ANDROMEDA 775":1311,"ANDROMEDA 950":1481,"BETA 7":1054,"BETA 8":1060,"JUPITER":1115,"JUPITER P":1115,"URANUS":1481,"CAPRICORN 5":850};
 
 const ACABADOS = [
   {id:"std",  n:"Color estándar", rec:0,
@@ -289,7 +298,9 @@ const OBRA = [
   {id:"tub",  n:"Instalación hidráulica y depuradora", precio:3500,
    d:"Tuberías, conexiones, montaje de la depuradora y sala de máquinas. Mano de obra y material incluidos."},
   {id:"cor",  n:"Zuncho y coronación de piedra", tipo:"ml",
-   d:"Zuncho de hormigón perimetral y piedra de coronación Luxe, la estándar para este tipo de vaso. Se calcula por metro lineal según la medida."}
+   d:"Zuncho de hormigón perimetral y piedra de coronación Luxe, la estándar para este tipo de vaso. Se calcula por metro lineal según la medida."},
+  {id:"corp", n:"Zuncho y coronación porcelánica Rosagres", tipo:"mlp",
+   d:"Zuncho de hormigón perimetral y pieza de coronación de gres porcelánico Rosagres, antideslizante. Alternativa a la piedra: se elige una u otra."}
 ];
 
 const EQUIPO = [
@@ -349,6 +360,16 @@ function precioSolera(p){
   return Math.round((yb + (x-xb)*(yb-ya)/(xb-xa))/10)*10;
 }
 
+function manoObraCoronacion(p){ return perimetro(p) * CFG.coronacionManoObraML; }
+function coronacionPrefabricada(p){
+  const neto = CORONA_NETO[p.n] || perimetro(p) * CFG.coronaNetoMLDefecto;
+  return Math.round(manoObraCoronacion(p) + neto * (1 + CFG.margenPiezaCoronacion));
+}
+function coronacionRosagres(p){
+  const piezas = 2 * (Math.ceil(p.l / CFG.rosagresL62Largo) + Math.ceil(p.a / CFG.rosagresL62Largo));
+  return Math.round(manoObraCoronacion(p) + piezas * CFG.rosagresL62 + 4 * CFG.rosagresE62);
+}
+
 function bigBags(p){
   return Math.ceil(volumenGravas(p) * CFG.densidadGrava);
 }
@@ -358,7 +379,8 @@ function precioOpcion(o){
   if(o.fijo)              return Math.round(CFG.transporteBase * (1 + CFG.incrementoTransporte));
   if(o.tipo === "m3exc")  return Math.round(volumenExcavacion(sel) * CFG.excavacionM3);
   if(o.tipo === "bigbag") return bigBags(sel) * CFG.bigbagPrecio;
-  if(o.tipo === "ml")     return Math.round(perimetro(sel) * CFG.coronacionML);
+  if(o.tipo === "ml")     return coronacionPrefabricada(sel);
+  if(o.tipo === "mlp")    return coronacionRosagres(sel);
   if(o.tipo === "solera") return precioSolera(sel);
   return o.precio || 0;
 }
@@ -389,7 +411,7 @@ function calcular(){
     let etiqueta = o.n;
     if(o.tipo === "m3exc")  etiqueta += " (" + Math.round(volumenExcavacion(sel)) + " m&sup3;)";
     if(o.tipo === "bigbag") etiqueta += " (" + bigBags(sel) + " big bags)";
-    if(o.tipo === "ml")     etiqueta += " (" + perimetro(sel).toFixed(1).replace(".",",") + " ml)";
+    if(o.tipo === "ml" || o.tipo === "mlp") etiqueta += " (" + perimetro(sel).toFixed(1).replace(".",",") + " ml)";
     if(o.tipo === "solera") etiqueta += " (" + perimetro(sel).toFixed(1).replace(".",",") + " ml)";
     l.push([etiqueta, pr]);
   });
@@ -449,6 +471,13 @@ function pintarOps(cont, arr){
     '<span class="pr" data-p="'+o.id+'"></span></label>').join("");
   $(cont).querySelectorAll("input").forEach(i => i.onchange = () => {
     i.checked ? marcados.add(i.value) : marcados.delete(i.value);
+    // Una sola coronacion: piedra o porcelanico.
+    const otra = i.value === "cor" ? "corp" : i.value === "corp" ? "cor" : "";
+    if(i.checked && otra){
+      marcados.delete(otra);
+      const o2 = document.querySelector('#obra input[value="'+otra+'"]');
+      if(o2) o2.checked = false;
+    }
     calcular(); precios();
   });
 }
