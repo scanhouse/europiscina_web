@@ -247,26 +247,35 @@ picture{display:block}
 <script>
 // ---------------------------------------------------------------
 // MOTOR DE PRECIOS. Todo el calculo es determinista.
-// Reglas: PVP tarifa 2025 +10% en vasos. Transporte +20%.
+// Manda el modulo de visita (garcam-oficina, venta/motor.js y of_venda_preus). Gerard, 01/01/2027.
+// Si cambian esos precios, hay que cambiarlos aqui y en wa-webhook/prefab.ts.
 // Recargos acumulativos sobre el PVP ya ajustado.
 // ---------------------------------------------------------------
 const CFG = {
-  incrementoVaso: 0.10,      // tarifa 2025 -> 2026
-  transporteBase: 950,       // tarifa plana
-  incrementoTransporte: 0.20,
+  tarifa2026: 1.04,          // PVP 2025 -> tarifa Space Pools 2026
+  incrementoVaso: 0.10,      // precio de venta = tarifa 2026 x 1,10
+  transporteBase: 950,
+  incrementoTransporte: 0,
   iva: 0.21,
-  excavacionM3: 40,          // terreno normal. Duro o roca se presupuesta aparte
-  bigbagPrecio: 45,          // big bag 1.000 kg, descarga con grua hasta 15 m
-  densidadGrava: 1.5,        // t/m3 -> big bags necesarios por m3
+  excavacionM3: 60,
+  gravaTonelada: 35,
+  densidadGrava: 1.75,
+  coefGrava: 2,              // consumo real
+  colocacionVaso: 1700,
+  instalacion: 2850,         // 7 m o mas: instalacionGrande
+  instalacionGrande: 3270,
+  packLed: 332,
+  caseta: 880,
+  desplazamientos: 300,
   // Coronacion (criterio de Gerard, 10/12/2026). Mismo calculo que el bot de WhatsApp (garcam-oficina, wa-webhook/prefab.ts).
-  coronacionManoObraML: 140, // zuncho 30x15 + colocacion de la pieza, por ml de perimetro, sin IVA
+  coronacionManoObraML: 180, // zuncho 30x15 + colocacion de la pieza, por ml de perimetro, sin IVA
   margenPiezaCoronacion: 0.50, // corona Space Pools: la tarifa es coste, +50 %
   coronaNetoMLDefecto: 50,   // modelo sin corona en tarifa: coste aproximado de la pieza por ml
   rosagresL62: 41.49,        // Rosagres L62 (62,6 x 31,7 cm), PVP de tarifa por pieza, sin recargo
   rosagresL62Largo: 0.626,
   rosagresE62: 141.12,       // esquina E62, PVP de tarifa
-  holguraLateral: 0.5,       // m libres a cada lado del vaso
-  camaGrava: 0.20            // m de cama de gravas bajo el vaso
+  holguraLateral: 0.2,       // m libres a cada lado del vaso
+  camaGrava: 0.10            // m de cama de gravas bajo el vaso
 };
 
 const POOLS = [{"n":"SKY 4","fam":"Sky","l":4.18,"a":2.38,"p":1.4,"pvp":5245},{"n":"STAR 5","fam":"Star","l":5.4,"a":2.7,"p":1.4,"pvp":5985},{"n":"STAR 6","fam":"Star","l":6.0,"a":3.0,"p":1.5,"pvp":6494},{"n":"SPACE 650","fam":"Space","l":6.5,"a":3.25,"p":1.5,"pvp":6657},{"n":"SATURN","fam":"Star","l":7.0,"a":3.0,"p":1.5,"pvp":6715},{"n":"SKY 7","fam":"Sky","l":7.0,"a":3.5,"p":1.5,"pvp":7319},{"n":"SPACE 750","fam":"Space","l":7.5,"a":3.6,"p":1.5,"pvp":8132},{"n":"STAR 8","fam":"Star","l":8.0,"a":4.0,"p":1.5,"pvp":9340},{"n":"SPACE 850","fam":"Space","l":8.5,"a":3.9,"p":1.5,"pvp":9487},{"n":"SKY 9","fam":"Sky","l":9.0,"a":4.0,"p":1.5,"pvp":10311},{"n":"SPACE 950","fam":"Space","l":9.5,"a":3.9,"p":1.5,"pvp":10873},{"n":"PLAGE 650","fam":"Plage","l":6.5,"a":3.0,"p":1.5,"pvp":7190},{"n":"PLAGE 750","fam":"Plage","l":7.5,"a":3.6,"p":1.5,"pvp":8500},{"n":"PLAGE 850","fam":"Plage","l":8.5,"a":3.9,"p":1.5,"pvp":10059},{"n":"PLAGE 950","fam":"Plage","l":9.5,"a":3.9,"p":1.5,"pvp":11193}];
@@ -279,7 +288,7 @@ const ACABADOS = [
    d:"El color de sèrie del model triat. Sense recàrrec."},
   {id:"ncol", n:"Color no estàndard", rec:0.05,
    d:"Qualsevol altre color del catàleg de fàbrica."},
-  {id:"ref",  n:"Construcció reforçada", rec:0.15,
+  {id:"ref",  n:"Construcció reforçada", rec:0.10,
    d:"Tots els vasos són autoportants. La versió reforçada afegeix estructura extra i permet instal·lacions sobre el terra o semienterrades, i panelar els laterals."},
   {id:"min",  n:"Acabat MINERAL", rec:0.15,
    d:"Gel-coat granulat amb aspecte de pedra natural, més profunditat de color i superfície menys llisa al tacte."}
@@ -289,13 +298,13 @@ const OBRA = [
   {id:"trans", n:"Transport des de fàbrica", fijo:true,
    d:"Obligatori. El vas arriba sencer des de fàbrica sobre camió i es descarrega amb grua. Sense transport no hi ha piscina."},
   {id:"exc",  n:"Excavació del forat", tipo:"m3exc",
-   d:"Forat amb 50 cm lliures a cada costat del vas i 20 cm extra de fondària per al llit de graves. Moviment de terres i retirada del sobrant. Terreny dur o roca es valora a part."},
+   d:"Forat amb 20 cm lliures a cada costat del vas i 10 cm extra de fondària per al llit de graves. Moviment de terres i retirada del sobrant. Terreny dur o roca es valora a part."},
   {id:"grav", n:"Graves", tipo:"bigbag",
-   d:"Material i transport en camió grua, amb descàrrega fins a 15 m. Cobreix el llit d'assentament sota el vas i el rebliment dels laterals. El nombre de sacs es calcula segons la mida."},
+   d:"Material i transport en camió grua, amb descàrrega fins a 15 m. Cobreix el llit d'assentament sota el vas i el rebliment dels laterals. Les tones es calculen segons la mida."},
   {id:"sol",  n:"Formació de solera, rebliment i anivellat de graves", tipo:"solera",
    d:"Mà d'obra de col·locació: ompliment de la solera base, reglat i anivellament, col·locació del vas, rebliment lateral amb les graves, punxat de laterals i control de l'ompliment d'aigua."},
-  {id:"tub",  n:"Instal·lació hidràulica i depuradora", precio:3500,
-   d:"Canonades, connexions, muntatge de la depuradora i sala de màquines. Mà d'obra i material inclosos."},
+  {id:"tub",  n:"Instal·lació hidràulica i depuradora", tipo:"inst",
+   d:"Canonades, connexions, muntatge de la depuradora, caseta de resina per al local tècnic, focus LED i desplaçaments. Mà d'obra i material inclosos."},
   {id:"cor",  n:"Cèrcol i coronació de pedra", tipo:"ml",
    d:"Cèrcol de formigó perimetral i pedra de coronació Luxe, l'estàndard per a aquest tipus de vas. Es calcula per metre lineal segons la mida."},
   {id:"corp", n:"Cèrcol i coronació porcellànica Rosagres", tipo:"mlp",
@@ -303,14 +312,14 @@ const OBRA = [
 ];
 
 const EQUIPO = [
-  {id:"sal",  n:"Cloració salina amb control de pH", precio:1690,
-   d:"Electròlisi Astralpool Hydrosalt LC2 amb regulació automàtica de pH. Aigua més suau i menys producte químic."},
-  {id:"bc",   n:"Bomba de calor", precio:2950,
-   d:"Preu mitjà orientatiu d'una Zodiac Z260MD5. Allarga la temporada uns quants mesos."},
-  {id:"luz",  n:"Focus LED", precio:180,
-   d:"Focus submergit de llum blanca, 17 W."},
-  {id:"rob",  n:"Robot netejafons", precio:850,
-   d:"Robot Zodiac de gamma mitjana. Neteja automàtica de fons i parets."},
+  {id:"sal",  n:"Cloració salina amb control de pH", tipo:"sal",
+   d:"Electròlisi AstralPool Energy Connect, de potència segons el volum, amb regulació automàtica de pH. Aigua més suau i menys producte químic."},
+  {id:"bc",   n:"Bomba de calor", tipo:"bc",
+   d:"Zodiac Z260iQ muntada, de potència segons el volum de la piscina. Allarga la temporada uns quants mesos."},
+  {id:"luz",  n:"Focus LED addicional", precio:300,
+   d:"Un segon focus submergit de llum blanca. El primer ja va amb la instal·lació."},
+  {id:"rob",  n:"Robot netejafons", precio:729,
+   d:"Robot Zodiac Freedom Lite, sense cable. Neteja automàtica de fons i parets."},
   {id:"duc",  n:"Dutxa solar", precio:500,
    d:"Dutxa exterior que escalfa l'aigua amb el sol, sense instal·lació elèctrica."},
   {id:"cob",  n:"Cobertor d'hivern", precio:650,
@@ -323,41 +332,22 @@ const $ = s => document.querySelector(s);
 let sel = null, acabado = "std";
 const marcados = new Set(["trans"]);
 
-function volumenExcavacion(p){
-  // Hueco real: el vaso mas 0,5 m a cada lado, y de hondo el vaso mas la cama de gravas.
-  // Ejemplo 8,00 x 4,00 x 1,50 -> 9,00 x 5,00 x 1,70 = 76,5 m3
-  const L = p.l + CFG.holguraLateral*2;
-  const A = p.a + CFG.holguraLateral*2;
-  return L * A * (p.p + CFG.camaGrava);
+// Fondo medio cuando no es el de la ficha
+const PROF = {"STAR 5":1.5,"SPACE 650":1.53,"LIBRA 480":1.225,"LIBRA 620":1.225,"VEGA P 850":1.3,"VEGA P 950":1.325,"DENEB P 6":1.425,"DENEB P 7":1.4,"PHOENIX":1.425,"SATURN":1.4,"NEPTUNE":1.375,"OMEGA":1.475,"SAGITTARIUS":1.4,"MARS P":1.5,"ANDROMEDA 600":1.34,"ANDROMEDA 775":1.435,"ANDROMEDA 950":1.49,"JUPITER P":1.45,"URANUS":1.43,"CAPRICORN 5":1.475};
+const r10 = (n) => Math.round(n / 10) * 10;
+const prof = (p) => PROF[p.n] ?? p.p;
+const volumenAgua = (p) => p.l * p.a * prof(p) * 0.85;
+function volumenExcavacion(p) {
+  return (p.l + CFG.holguraLateral * 2) * (p.a + CFG.holguraLateral * 2) * (prof(p) + CFG.camaGrava);
 }
-function volumenGravas(p){
-  // Gravas = cama bajo el vaso (20 cm en toda la planta del hueco)
-  //          + relleno del anillo perimetral de 50 cm, hasta la altura del vaso.
-  const L = p.l + CFG.holguraLateral*2;
-  const A = p.a + CFG.holguraLateral*2;
-  const cama      = L * A * CFG.camaGrava;
-  const laterales = (L * A - p.l * p.a) * p.p;
-  return cama + laterales;
+function volumenGravas(p) {
+  return (p.l + CFG.holguraLateral * 2) * (p.a + CFG.holguraLateral * 2) * CFG.camaGrava + perimetro(p) * CFG.holguraLateral * prof(p);
 }
-
+const toneladas = (p) => Math.ceil(volumenGravas(p) * CFG.coefGrava * CFG.densidadGrava);
+const precioInstalacion = (p) => (p.l >= 7 ? CFG.instalacionGrande : CFG.instalacion) + CFG.packLed + CFG.caseta + CFG.desplazamientos;
+const precioSalina = (p) => volumenAgua(p) <= 40 ? 1490 : 1960;
+const precioBomba = (p) => { const v = volumenAgua(p); return v <= 30 ? 3087 : v <= 45 ? 3615 : 4243; };
 function perimetro(p){ return 2*(p.l + p.a); }
-
-// Solera y nivelado: precios reales de referencia por perimetro (sin IVA)
-//   4,00 x 2,00 -> 12 ml -> 1.200 EUR
-//   6,00 x 3,00 -> 18 ml -> 1.950 EUR
-//   8,00 x 4,00 -> 24 ml -> 2.400 EUR
-// Entre esos puntos se interpola; por encima se mantiene la ultima pendiente.
-const SOLERA = [[12,1200],[18,1950],[24,2400]];
-function precioSolera(p){
-  const x = perimetro(p);
-  if(x <= SOLERA[0][0]) return SOLERA[0][1];
-  for(let i = 1; i < SOLERA.length; i++){
-    const [x0,y0] = SOLERA[i-1], [x1,y1] = SOLERA[i];
-    if(x <= x1) return Math.round((y0 + (x-x0)*(y1-y0)/(x1-x0))/10)*10;
-  }
-  const [xa,ya] = SOLERA[SOLERA.length-2], [xb,yb] = SOLERA[SOLERA.length-1];
-  return Math.round((yb + (x-xb)*(yb-ya)/(xb-xa))/10)*10;
-}
 
 function manoObraCoronacion(p){ return perimetro(p) * CFG.coronacionManoObraML; }
 function coronacionPrefabricada(p){
@@ -369,18 +359,17 @@ function coronacionRosagres(p){
   return Math.round(manoObraCoronacion(p) + piezas * CFG.rosagresL62 + 4 * CFG.rosagresE62);
 }
 
-function bigBags(p){
-  return Math.ceil(volumenGravas(p) * CFG.densidadGrava);
-}
-
 function precioOpcion(o){
   if(!sel) return 0;
   if(o.fijo)              return Math.round(CFG.transporteBase * (1 + CFG.incrementoTransporte));
-  if(o.tipo === "m3exc")  return Math.round(volumenExcavacion(sel) * CFG.excavacionM3);
-  if(o.tipo === "bigbag") return bigBags(sel) * CFG.bigbagPrecio;
+  if(o.tipo === "m3exc")  return r10(volumenExcavacion(sel) * CFG.excavacionM3);
+  if(o.tipo === "bigbag") return r10(toneladas(sel) * CFG.gravaTonelada);
   if(o.tipo === "ml")     return coronacionPrefabricada(sel);
   if(o.tipo === "mlp")    return coronacionRosagres(sel);
-  if(o.tipo === "solera") return precioSolera(sel);
+  if(o.tipo === "solera") return CFG.colocacionVaso;
+  if(o.tipo === "inst")   return precioInstalacion(sel);
+  if(o.tipo === "sal")    return precioSalina(sel);
+  if(o.tipo === "bc")     return precioBomba(sel);
   return o.precio || 0;
 }
 
@@ -392,7 +381,7 @@ function calcular(){
     $("#lineas").innerHTML = "";
     return;
   }
-  const base = Math.round(sel.pvp * (1 + CFG.incrementoVaso));
+  const base = Math.round(Math.round(sel.pvp * CFG.tarifa2026) * (1 + CFG.incrementoVaso));
   l.push(["Vas "+sel.l.toFixed(2).replace(".",",")+" x "+sel.a.toFixed(2).replace(".",",")+" m ("+sel.n+")", base]);
 
   const ac = ACABADOS.find(a => a.id === acabado);
@@ -409,7 +398,7 @@ function calcular(){
     extras += pr;
     let etiqueta = o.n;
     if(o.tipo === "m3exc")  etiqueta += " (" + Math.round(volumenExcavacion(sel)) + " m&sup3;)";
-    if(o.tipo === "bigbag") etiqueta += " (" + bigBags(sel) + " big bags)";
+    if(o.tipo === "bigbag") etiqueta += " (" + toneladas(sel) + " t)";
     if(o.tipo === "ml" || o.tipo === "mlp") etiqueta += " (" + perimetro(sel).toFixed(1).replace(".",",") + " ml)";
     if(o.tipo === "solera") etiqueta += " (" + perimetro(sel).toFixed(1).replace(".",",") + " ml)";
     l.push([etiqueta, pr]);
